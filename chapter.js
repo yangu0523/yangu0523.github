@@ -1,0 +1,1 @@
+window.ChapterSystem={init(s){s.meta=s.meta||{};if(typeof s.meta.tone!=="number")s.meta.tone=10},afterAction(s){const h=new Date().getHours();if(h>=17&&h<21)s.meta.tone+=1;else if(h>=21||h<5)s.meta.tone+=2;else s.meta.tone-=1;s.meta.tone=Math.max(0,Math.min(100,s.meta.tone))},npcModifier(s){const t=s.meta.tone||0;if(t<30)return 1;if(t<60)return .85;if(t<80)return .7;return .5}};

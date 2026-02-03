@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>试玩版 · 偏航地</title>
+<style>
+:root{
+  --bg:#f4f4f2;
+  --panel:#ffffff;
+  --border:#c0c0c0;
+  --text:#222;
+  --muted:#777;
+  --accent:#888;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#ededeb;
+    --panel:#f7f7f6;
+    --border:#c8c8c8;
+    --text:#111;
+    --muted:#555;
+    --accent:#999;
+  }
+}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.65;}
+.app{display:flex;flex-direction:column;height:100vh;}
+header{padding:10px 16px;border-bottom:1px solid var(--border);
+  background:var(--panel);font-size:12px;color:var(--muted);
+  position:sticky;top:0;z-index:50;}
+main{flex:1;display:flex;overflow:hidden;}
+#status{width:240px;padding:16px;border-right:1px solid var(--border);background:var(--panel);box-sizing:border-box;overflow:auto;}
+#locations{margin-top:16px;}
+section{flex:1;padding:16px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;}
+.log{flex:1;overflow:auto;max-width:900px;width:100%;margin:0 auto;padding-bottom:18px;}
+.entry{
+  position:relative;
+  border:1px solid rgba(0,0,0,.10);
+  border-radius:16px;
+  padding:12px 14px;
+  margin:10px 0;
+  background:#fff;
+  box-shadow:none;
+  line-height:1.7;
+  white-space:pre-wrap;
+  max-width:100%;
+  margin-left:auto;
+  margin-right:auto;
+}
+.entry.fade{opacity:.86; color:rgba(70,80,95,0.85);}
+
+/* Meta text (terminal/system whispers): keep it visually special, but subtle. */
+
+/* meta（世界的耳语） */
+.entry.meta{
+  background: rgba(255,255,255,0.82);
+  border: 1px solid rgba(0,0,0,0.10);
+  border-left: 3px solid rgba(0,0,0,0.12);
+  color: rgba(0,0,0,0.62);
+  box-shadow: 0 2px 14px rgba(0,0,0,0.06);
+  position: relative;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+
+/* 只做一次轻微淡入淡出，不闪烁、不抖动 */
+.entry.meta::before{
+  content:"";
+  position:absolute;
+  inset:-2px;
+  background: linear-gradient(90deg,
+    rgba(255,255,255,0) 0%,
+    rgba(255,255,255,0.35) 50%,
+    rgba(255,255,255,0) 100%);
+  opacity:0;
+  pointer-events:none;
+  animation: metaWhisper 650ms ease-out 1;
+}
+@keyframes metaWhisper{
+  0%{ opacity:0; transform: translateY(2px); filter: blur(0px); }
+  45%{ opacity:.38; transform: translateY(0px); filter: blur(0.2px); }
+  100%{ opacity:0; transform: translateY(-1px); filter: blur(0px); }
+}
+
+/* 强度差异：只改边框/阴影，不做强刺激 */
+.entry.meta-lite{ border-left-color: rgba(0,0,0,0.10); }
+.entry.meta-mid { border-left-color: rgba(0,0,0,0.14); }
+.entry.meta-strong{
+  border-left-color: rgba(0,0,0,0.18);
+  box-shadow: 0 3px 18px rgba(0,0,0,0.08);
+}
+
+/* 关键词强调：不抖动，只做一次淡入淡出 */
+.entry.meta .mk.meta-shake{
+  display:inline-block;
+  padding:0 2px;
+  border-radius:6px;
+  background: rgba(0,0,0,0.03);
+  animation: metaEm 700ms ease-out 1;
+}
+@keyframes metaEm{
+  0%{ opacity:.85; filter: blur(0px); }
+  45%{ opacity:1; filter: blur(0.2px); }
+  100%{ opacity:.9; filter: blur(0px); }
+}
+
+/* 更清晰模式（关闭“耳语”）：对比稍微更高 */
+body.metaClear .entry.meta{
+  color: rgba(0,0,0,0.72);
+  border-color: rgba(0,0,0,0.14);
+  border-left-color: rgba(0,0,0,0.22);
+  background: rgba(255,255,255,0.90);
+}
+
+/* 减少动效：关闭 meta 的淡入淡出和关键词强调 */
+body.reduceFx .entry.meta::before,
+body.reduceFx .entry.meta .mk.meta-shake{
+  animation: none !important;
+}
+footer{
+  border-top:1px solid var(--border);
+  padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;
+  background:var(--panel);
+}
+button{
+  background:transparent;border:1px solid var(--border);
+  border-radius:999px;padding:8px 14px;cursor:pointer;
+  font-size:14px; line-height:1.2;
+}
+button:disabled{opacity:.45;cursor:not-allowed;}
+
+button.primary{background:var(--panel);}
+button.sub{opacity:.7;}
+button.ghost{opacity:.55;}
+button.ghost:hover{opacity:.8;}
+.drawer{
+  position:fixed;inset:0;background:rgba(0,0,0,.22);
+  display:none;align-items:center;justify-content:center;
+}
+.drawer .box{
+  position:relative;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:18px;max-width:820px;width:92%;
+  max-height:88%;overflow:auto;padding:18px 16px 16px;
+  box-sizing:border-box;
+}
+.drawerClose{
+  position:absolute;right:10px;top:10px;
+  width:36px;height:36px;border-radius:999px;
+  border:1px solid rgba(0,0,0,0.12);
+  background:rgba(0,0,0,0.02);
+  font-size:18px;line-height:1;cursor:pointer;
+  opacity:.75;
+}
+.drawerClose:hover{opacity:1;}
+.drawerTitle{font-size:16px;font-weight:700;margin:0 0 10px;}
+.card{border:1px solid rgba(0,0,0,.08);border-radius:16px;background:#fff;}
+.actionsRow{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;}
+.small{font-size:12px;color:var(--muted)}
+
+.meterOverlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.12);}
+.meterBox{width:min(520px,92vw);background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px 14px 10px;box-sizing:border-box;}
+.meterTitle{font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.6;white-space:pre-wrap;}
+.meterTrack{position:relative;height:16px;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:rgba(0,0,0,.03);}
+.meterGreen{position:absolute;top:0;bottom:0;left:42%;width:16%;background:rgba(0,180,90,.22);border:1px solid rgba(0,180,90,.28);box-sizing:border-box;}
+.meterNeedle{position:absolute;top:-6px;width:2px;height:28px;background:var(--text);opacity:.9;}
+.meterHint{font-size:12px;color:var(--muted);margin:10px 0 0;line-height:1.6;}
+.meterBtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+
+
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;}
+
+
+.statLine{display:flex;align-items:center;gap:10px;margin:6px 0;}
+.statLabel{width:2.5em;color:var(--muted);font-size:12px;}
+.statBar{flex:1;height:8px;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:rgba(0,0,0,.03);}
+.statFill{height:100%;width:0%;background:var(--text);opacity:.75;}
+.statHidden{display:none;}
+
+
+/* emphasis system */
+.entry .mk{display:inline;}
+.entry .mk.note{font-weight:600; color:rgba(40,60,80,0.85);}
+.entry .mk.weird{color:rgba(60,70,95,0.85); text-shadow:0 0 0.5px rgba(0,0,0,0.15);}
+.entry .mk.meta{color:rgba(70,95,105,0.9); font-weight:600;}
+@keyframes shiver{0%{transform:translate(0,0)}20%{transform:translate(-1px,0)}40%{transform:translate(1px,0)}60%{transform:translate(-1px,0)}80%{transform:translate(1px,0)}100%{transform:translate(0,0)}}
+.entry .shake{display:inline-block; animation:shiver 0.2s linear 1;}
+
+
+/* slot machine */
+.slotWrap{display:flex;flex-direction:column;gap:12px;}
+.slotHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.slotReels{display:flex;gap:10px;justify-content:center;margin:10px 0;}
+.slotReel{width:74px;height:74px;border:1px solid var(--border);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:34px;background:rgba(0,0,0,.02);}
+.slotMsg{font-size:12px;color:var(--muted);line-height:1.7;white-space:pre-wrap;}
+@keyframes reelPulse{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.slotReel.spin{animation:reelPulse .12s linear infinite;}
+
+
+.slotReel.jackpot{animation:reelPulse .08s linear infinite; box-shadow: 0 0 0 2px rgba(255,255,255,.25), 0 0 14px rgba(255,255,255,.25);}
+
+
+.toast{
+  position:fixed;
+  left:50%;
+  bottom:22px;
+  transform:translateX(-50%);
+  background:rgba(0,0,0,.78);
+  color:#fff;
+  padding:10px 14px;
+  border-radius:14px;
+  font-size:12px;
+  letter-spacing:.2px;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .22s ease, transform .22s ease;
+  z-index:9999;
+  max-width:86vw;
+  white-space:pre-wrap;
+}
+.toast.show{opacity:1; transform:translateX(-50%) translateY(-4px);}
+
+
+.cookpanel{padding:8px 2px;}
+.cookbar{position:relative; height:16px; border-radius:999px; background:#eee; overflow:hidden; margin:10px 0 8px 0; border:1px solid #ddd;}
+.cookzone{position:absolute; top:0; bottom:0; border-radius:999px; background:rgba(120,180,120,.55);}
+.cookzone2{position:absolute; top:0; bottom:0; border-radius:999px; background:rgba(200,180,120,.45);}
+.cookptr{position:absolute; top:-4px; width:8px; height:24px; border-radius:6px; background:#222;}
+.cookhint{font-size:12px; color:#666; margin-top:6px; white-space:pre-wrap;}
+
+
+.nameInput{width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:14px;font-size:16px;outline:none;}
+.introCard{padding:12px 10px;border:1px solid #eee;border-radius:16px;background:#fff;}
+.introCard p{margin:0;font-size:15px;line-height:1.6;}
+
+
+.introOverlay{position:fixed;inset:0;background:#000;z-index:9999;display:flex;flex-direction:column;}
+.introOverlay.hidden{display:none;}
+.introTop{display:flex;justify-content:flex-end;padding:14px 14px 0 14px;}
+.introSkip{background:transparent;border:1px solid rgba(255,255,255,0.25);color:rgba(255,255,255,0.8);padding:8px 12px;border-radius:999px;cursor:pointer;font-size:13px;}
+.introSkip:hover{border-color:rgba(255,255,255,0.5);}
+.introCenter{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:22px;gap:10px;}
+.introText{max-width:680px;text-align:center;color:rgba(255,255,255,0.9);font-size:18px;line-height:1.8;opacity:0;transition:opacity 650ms ease;}
+.introText.show{opacity:1;}
+.introSub{max-width:680px;text-align:center;color:rgba(255,255,255,0.5);font-size:13px;line-height:1.7;opacity:0;transition:opacity 650ms ease;}
+.introSub.show{opacity:1;}
+.introHint{margin-top:16px;color:rgba(255,255,255,0.35);font-size:12px;letter-spacing:1px;}
+.introNameWrap,.introHelpWrap{max-width:680px;width:100%;}
+.introNameInput{width:100%;padding:12px 14px;border:1px solid rgba(255,255,255,0.22);border-radius:14px;background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.9);font-size:16px;outline:none;}
+.introNameInput:focus{border-color:rgba(255,255,255,0.5);}
+.introPrompt{color:rgba(255,255,255,0.55);font-size:13px;margin:0 0 10px 2px;}
+.introBtns{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;}
+.introHelpTitle{color:rgba(255,255,255,0.9);font-size:16px;margin-bottom:8px;}
+.introHelpBody{color:rgba(255,255,255,0.7);font-size:13px;line-height:1.8;}
+.introHelpBody p{margin:6px 0;}
+.metaLine{color:rgba(255,255,255,0.55);letter-spacing:1.5px;}
+
+
+.menuGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;}
+.menuRow{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;}
+
+
+/* ========== Line-by-line overlay (TextPlayer) ========== */
+.overlay{
+  position:fixed;
+  left:0; top:0; right:0; bottom:0;
+  width:100vw; height:100vh;
+  background:rgba(0,0,0,.92);
+  color:#fff;
+  z-index:100000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+  box-sizing:border-box;
+  cursor:pointer;
+  user-select:none;
+}
+.overlay.hidden{ display:none; }
+.overlayInner{
+  max-width:820px;
+  width:100%;
+  text-align:center;
+}
+.overlayText{
+  font-size:20px;
+  line-height:1.9;
+  letter-spacing:0.02em;
+  white-space:pre-line;
+}
+/* overlay 内也支持 mk 标记（避免出现“[meta]...[/meta]”裸文本） */
+.overlayText .mk.note{opacity:.85;font-style:italic;}
+.overlayText .mk.weird{opacity:.9;filter:blur(0.1px);}
+.overlayText .mk.meta{letter-spacing:.18em;}
+.overlayText .shake{display:inline-block;animation:shiver 0.2s linear 1;}
+.overlayHint{
+  margin-top:16px;
+  font-size:12px;
+  opacity:.75;
+}
+
+
+@media (max-width: 900px){
+  main{flex-direction:column;}
+  #status{width:100%;border-right:none;border-bottom:1px solid var(--border);padding:12px 14px;}
+  section{padding:12px 14px;}
+  .log{max-width:900px;}
+  footer{padding:10px 12px;}
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+<header><span id="chapterName">序章 · 偏航地</span></header>
+<main>
+<div id="status">
+<p>你随身带着一本记事本。</p>
+<p>零钱: <span id="statCoins"></span></p>
+<p>时间: <span id="statGameTime"></span></p>
+<p id="objectiveLine" class="small" style="margin-top:4px;"></p>
+<p id="travelLine" class="small" style="margin-top:4px;"></p>
+
+<div class="statLine">
+  <span class="statLabel">精神</span>
+  <div class="statBar" id="barEnergy" title="">
+    <div class="statFill" id="fillEnergy"></div>
+  </div>
+  <span class="statHidden" id="statEnergy"></span>
+</div>
+
+<div class="statLine">
+  <span class="statLabel">饥饿</span>
+  <div class="statBar" id="barHunger" title="">
+    <div class="statFill" id="fillHunger"></div>
+  </div>
+  <span class="statHidden" id="statHunger"></span>
+</div>
+<div id="locations"><strong>可去的地方：</strong></div>
+</div>
+<section>
+<div class="log" id="log"></div>
+</section>
+</main>
+<footer id="actions"></footer>
+</div>
+
+
+<div class="meterOverlay" id="meterOverlay">
+  <div class="meterBox">
+    <p class="meterTitle" id="meterTitle">线在水里。
+你等着。</p>
+    <div class="meterTrack" id="meterTrack">
+      <div class="meterGreen"></div>
+      <div class="meterNeedle" id="meterNeedle" style="left:0%"></div>
+    </div>
+    <p class="meterHint" id="meterHint">等到你觉得“对了”，再收线。</p>
+    <div class="meterBtns">
+      <button id="meterPullBtn" class="primary">收线</button>
+      <button id="meterCancelBtn">算了</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="drawer" id="drawer">
+  <div class="box">
+    <button class="drawerClose" onclick="closeDrawer()" aria-label="关闭">×</button>
+    <div id="drawerContent"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<div id="introOverlay" class="introOverlay hidden">
+  <div class="introTop">
+    <button id="introSkipBtn" class="introSkip">跳过</button>
+  </div>
+  <div class="introCenter">
+    <div id="introText" class="introText"></div>
+    <div id="introSub" class="introSub"></div>
+
+    <div id="introNameWrap" class="introNameWrap hidden">
+      <div class="introPrompt">你回想起别人怎么叫你。</div>
+      <input id="introNameInput" class="introNameInput" maxlength="12" placeholder="无名"/>
+      <div class="introBtns">
+        <button id="introNameOk" class="btn primary">继续</button>
+        <button id="introNameSkip" class="btn sub">忘了</button>
+      </div>
+    </div>
+
+
+    <div id="introProfileWrap" class="introHelpWrap hidden">
+      <div class="introHelpTitle">开局设定</div>
+      <div class="introHelpBody">
+        <div style="opacity:0.92; line-height:1.5;">
+          <div style="margin-bottom:10px;">你可以选一句自己的语气。</div>
+          <div style="margin-bottom:10px;">也可以把性别和外貌写在这里。留空也行。</div>
+          <div style="opacity:0.72; font-size:13px;">（目前主要影响：对话里三种回应的默认排序与高亮。）</div>
+        </div>
+
+        <div style="margin-top:14px; padding:14px 12px; border:1px solid rgba(255,255,255,0.18); border-radius:16px; background:rgba(255,255,255,0.06);">
+          <div style="font-size:14px; opacity:0.88; margin-bottom:8px;">说话语气</div>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:14px;">
+            <label style="cursor:pointer;"><input type="radio" name="introTone" value="soft" checked> 轻声</label>
+            <label style="cursor:pointer;"><input type="radio" name="introTone" value="tease"> 打趣</label>
+            <label style="cursor:pointer;"><input type="radio" name="introTone" value="silent"> 沉默</label>
+          </div>
+
+          <div style="font-size:14px; opacity:0.88; margin:14px 0 8px;">性别</div>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:14px;">
+            <label style="cursor:pointer;"><input type="radio" name="introGender" value="unsaid" checked> 不说</label>
+            <label style="cursor:pointer;"><input type="radio" name="introGender" value="female"> 女</label>
+            <label style="cursor:pointer;"><input type="radio" name="introGender" value="male"> 男</label>
+            <label style="cursor:pointer;"><input type="radio" name="introGender" value="other"> 其他</label>
+          </div>
+
+          <div style="font-size:14px; opacity:0.88; margin:14px 0 8px;">外貌</div>
+          <input id="introLookInput" class="introNameInput" maxlength="24" placeholder="随便写一句（可空）" />
+        </div>
+
+        <div class="introBtns" style="margin-top:18px;">
+          <button id="introProfileOk" class="btn primary">继续</button>
+          <button id="introProfileSkip" class="btn sub">随便</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="introHelpWrap" class="introHelpWrap hidden">
+      <div class="introHelpTitle">你可以做的事</div>
+      <div id="introHelpBody" class="introHelpBody"></div>
+      <div class="introBtns">
+        <button id="introHelpOk" class="btn primary">我知道了</button>
+        <button id="introHelpSkip" class="btn sub">跳过</button>
+      </div>
+    </div>
+
+    <div id="introHint" class="introHint">点击或按空格继续</div>
+  </div>
+</div>
+
+
+  <!-- Overlay for line-by-line cutscenes / long texts -->
+  <div id="overlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="overlayInner">
+      <div id="overlayText" class="overlayText"></div>
+      <div id="overlayHint" class="overlayHint">点击继续</div>
+    </div>
+  </div>
+
+<script src="npc_codex.js"></script>
+<script src="migrate.js"></script>
+<script src="achievements.js"></script>
+<script src="text_player.js"></script>
+
+<script src="stream_pools.js"></script>
+<script src="game.js"></script>
+<script src="chapters_scaffold.js"></script>
+<script src="patch_v15.js"></script>
+<script src="patch_demo.js"></script>
+</body>
+</html>
